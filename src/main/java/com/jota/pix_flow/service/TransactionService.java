@@ -1,11 +1,13 @@
 package com.jota.pix_flow.service;
 
+import com.jota.pix_flow.dtos.event.TransactionEventDTO;
 import com.jota.pix_flow.dtos.request.TransactionRequestDTO;
 import com.jota.pix_flow.dtos.response.TransactionResponseDTO;
 import com.jota.pix_flow.entity.Account;
 import com.jota.pix_flow.entity.Transaction;
 import com.jota.pix_flow.entity.enums.TransactionStatus;
 import com.jota.pix_flow.exception.AccountNotFound;
+import com.jota.pix_flow.kafka.producer.TransactionProducer;
 import com.jota.pix_flow.mapper.TransactionMapper;
 import com.jota.pix_flow.repository.AccountRepository;
 import com.jota.pix_flow.repository.TransactionRepository;
@@ -27,58 +29,36 @@ public class TransactionService {
     private TransactionMapper mapper;
 
     @Autowired
-    private AccountService accountService;
-
-    @Autowired
-    private AccountRepository accountRepository;
+    private TransactionProducer producer;
 
     @Transactional
     public TransactionResponseDTO createTransfer(TransactionRequestDTO dto){
-        Account accountFrom = accountRepository.findById(dto.getFromAccountId())
-                .orElseThrow(() -> new AccountNotFound());
-        Account accountTo = accountRepository.findById(dto.getToAccountId())
-                .orElseThrow(() -> new AccountNotFound());
-
-        BigDecimal amount = dto.getAmount();
         Transaction transaction = new Transaction();
 
         transaction.setTransactionId(UUID.randomUUID());
         transaction.setFromAccountId(dto.getFromAccountId());
         transaction.setToAccountId(dto.getToAccountId());
         transaction.setAmount(dto.getAmount());
+        transaction.setStatus(TransactionStatus.PENDING);
 
-        if (isTransactionAllowed(accountFrom, amount)){
-            transaction.setStatus(TransactionStatus.SUCCESS);
-            accountService.debit(accountFrom, dto.getAmount());
-            accountService.credit(accountTo, dto.getAmount());
-
-        }else {
-            transaction.setStatus(TransactionStatus.FAILED);
-        }
+        TransactionEventDTO eventDTO = new TransactionEventDTO(transaction.getTransactionId(),
+                transaction.getFromAccountId(),
+                transaction.getToAccountId(),
+                transaction.getAmount());
 
         repository.save(transaction);
+        producer.send(eventDTO);
 
+
+        return mapper.toDto(transaction);
+    }
+
+    public TransactionResponseDTO returnTransaction(UUID transactionId){
+        Transaction transaction = repository.findByTransactionId(transactionId);
         return mapper.toDto(transaction);
     }
 
     public List<TransactionResponseDTO> listTransactions(){
         return mapper.toListDto(repository.findAll());
-    }
-
-
-    private boolean isTransactionAllowed(Account fromAccount, BigDecimal valueToTransfer){
-        if ((fromAccount.getBalance().subtract(valueToTransfer).compareTo(BigDecimal.ZERO) >= 0)){
-            return true;
-        }else {
-            return false;
-        }
-    };
-
-    private void updateBalance(Account fromAccount, Account toAccount, BigDecimal valueToTransfer){
-        BigDecimal balanceFromAccount = fromAccount.getBalance();
-        balanceFromAccount.subtract(valueToTransfer);
-
-        BigDecimal balanceToAccount = fromAccount.getBalance();
-        balanceToAccount.add(valueToTransfer);
     }
 }

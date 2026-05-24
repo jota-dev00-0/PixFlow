@@ -10,7 +10,7 @@ import java.util.UUID;
 @Repository
 public interface TransactionRepository extends JpaRepository<Transaction, Long> {
 
-    UUID findByTransactionId(UUID transactionId);
+    Transaction findByTransactionId(UUID transactionId);
 
     @Override
     Optional<Transaction> findById(Long aLong);

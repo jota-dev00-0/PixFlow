@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
@@ -20,7 +21,16 @@ public class TransactionController {
     @PostMapping("/transfer")
     public ResponseEntity<TransactionResponseDTO> transactionPost(@RequestBody TransactionRequestDTO dto){
         TransactionResponseDTO responseDTO = service.createTransfer(dto);
-        return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(responseDTO);
+    }
+
+    @GetMapping("/transactions/{transactionId}")
+    public ResponseEntity<TransactionResponseDTO> transactionGet (
+            @PathVariable("transactionId") UUID transactionId){
+
+        TransactionResponseDTO responseDTO = service.returnTransaction(transactionId);
+        
+        return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
     }
 
     @GetMapping("/transactions")
