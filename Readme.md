@@ -1,44 +1,55 @@
 # PixFlow
 
-Sistema de transferência financeira entre contas inspirado no funcionamento do Pix.  
-Este repositório cobre as **Fases 1, 2 e 3** do roadmap: CRUD de contas, transferências financeiras, histórico de transações e processamento assíncrono utilizando Kafka.
+Sistema de transferência financeira entre contas inspirado no funcionamento do Pix.
+
+Este repositório cobre as **Fases 1, 2, 3, 4 e 5** do roadmap:
+
+* CRUD de contas
+* Transferências financeiras
+* Histórico de transações
+* Processamento assíncrono com Kafka
+* Locks distribuídos com Redis
+* Idempotência para prevenção de processamento duplicado
 
 ## Stack
 
-| Camada | Tecnologia |
-|---|---|
-| Backend | Java 21 + Spring Boot 4 |
-| Persistência | PostgreSQL 16 |
-| Mensageria | Apache Kafka |
-| ORM | Spring Data JPA / Hibernate |
-| Migrations | Flyway |
-| Mapeamento | MapStruct |
-| Boilerplate | Lombok |
-| Containerização | Docker Compose |
+| Camada                          | Tecnologia                  |
+| ------------------------------- | --------------------------- |
+| Backend                         | Java 21 + Spring Boot 4     |
+| Persistência                    | PostgreSQL 16               |
+| Mensageria                      | Apache Kafka                |
+| Cache / Coordenação Distribuída | Redis                       |
+| ORM                             | Spring Data JPA / Hibernate |
+| Migrations                      | Flyway                      |
+| Mapeamento                      | MapStruct                   |
+| Boilerplate                     | Lombok                      |
+| Containerização                 | Docker Compose              |
 
 ---
 
 ## Arquitetura
 
-O fluxo de transferências utiliza processamento assíncrono baseado em eventos:
+O PixFlow utiliza uma arquitetura orientada a eventos para garantir desacoplamento, consistência e segurança em cenários concorrentes.
+
+Fluxo geral:
 
 1. A API recebe uma solicitação de transferência.
-2. Uma transação é criada com status inicial `PENDING`.
+2. Uma transação é criada com status `PENDING`.
 3. Um evento é publicado em um tópico Kafka.
-4. Um consumer Kafka processa a transação:
-    - valida saldo
-    - debita a conta de origem
-    - credita a conta de destino
-    - atualiza o status da transação para `SUCCESS` ou `FAILED`
-
-Essa abordagem desacopla o processamento financeiro da camada HTTP e aproxima o projeto de arquiteturas orientadas a eventos utilizadas em sistemas financeiros reais.
+4. O Consumer recebe o evento.
+5. O Redis verifica idempotência.
+6. O Redis adquire locks distribuídos das contas envolvidas.
+7. O processamento financeiro é executado.
+8. A transação é atualizada para `SUCCESS` ou `FAILED`.
+9. O resultado é armazenado para futuras verificações de idempotência.
+10. Os locks são liberados.
 
 ---
 
 ## Pré-requisitos
 
-- Java 21+
-- Docker e Docker Compose
+* Java 21+
+* Docker e Docker Compose
 
 ---
 
@@ -52,9 +63,10 @@ docker compose up -d
 
 Isso iniciará:
 
-- PostgreSQL
-- Apache Kafka
-- Zookeeper
+* PostgreSQL
+* Apache Kafka
+* Zookeeper
+* Redis
 
 ---
 
@@ -64,9 +76,9 @@ Isso iniciará:
 ./mvnw spring-boot:run
 ```
 
-O Flyway aplicará automaticamente as migrations e criará as tabelas necessárias.
+O Flyway aplicará automaticamente as migrations necessárias.
 
-A API estará disponível em:
+API disponível em:
 
 ```text
 http://localhost:8080
@@ -78,72 +90,32 @@ http://localhost:8080
 
 ### Contas
 
-| Método | Rota | Descrição |
-|---|---|---|
-| `POST` | `/accounts` | Cria uma nova conta |
-| `GET` | `/accounts` | Lista todas as contas |
-| `GET` | `/accounts/{id}` | Retorna uma conta pelo ID |
-
----
+| Método | Rota           |
+| ------ | -------------- |
+| POST   | /accounts      |
+| GET    | /accounts      |
+| GET    | /accounts/{id} |
 
 ### Transferências
 
-| Método | Rota | Descrição |
-|---|---|---|
-| `POST` | `/transfers` | Solicita uma transferência |
-| `GET` | `/transactions` | Lista todas as transações |
-| `GET` | `/transactions/{transactionId}` | Busca transação por UUID |
-
----
-
-## Exemplos de uso
-
-### Criar conta — `POST /accounts`
-
-```json
-{
-  "ownerName": "João Rangel",
-  "balance": 1000.00
-}
-```
-
----
-
-### Solicitar transferência — `POST /transfers`
-
-```json
-{
-  "fromAccountId": 1,
-  "toAccountId": 2,
-  "amount": 250.00
-}
-```
-
----
-
-### Exemplo de resposta de transação
-
-```json
-{
-  "transactionId": "2f4b601c-5a92-4b0a-a092-eba91670c0f9",
-  "fromAccountId": 1,
-  "toAccountId": 2,
-  "amount": 250.00,
-  "status": "SUCCESS",
-  "createdAt": "2026-05-23T14:43:25"
-}
-```
+| Método | Rota                          |
+| ------ | ----------------------------- |
+| POST   | /transfers                    |
+| GET    | /transactions                 |
+| GET    | /transactions/{transactionId} |
 
 ---
 
 ## Regras de negócio
 
-- Saldo negativo não é permitido.
-- Transferências acima do saldo disponível recebem status `FAILED`.
-- Toda transferência gera um registro em `transactions`.
-- Cada transação possui um `transactionId` UUID único.
-- O processamento financeiro ocorre de forma assíncrona via Kafka.
-- Transferências iniciam com status `PENDING` até serem processadas pelo consumer.
+* Saldo negativo não é permitido.
+* Transferências acima do saldo disponível recebem status `FAILED`.
+* Toda transferência gera uma transação persistida.
+* Cada transação possui um UUID único.
+* O processamento ocorre de forma assíncrona via Kafka.
+* Locks distribuídos impedem processamento concorrente sobre as mesmas contas.
+* Idempotência garante que uma mesma transação não seja processada mais de uma vez.
+* Falhas durante o processamento liberam automaticamente os locks.
 
 ---
 
@@ -163,6 +135,11 @@ src/
     │   │   ├── producer/
     │   │   ├── consumer/
     │   │   └── config/
+    │   ├── redis/
+    │   │   ├── config/
+    │   │   ├── lock/
+    │   │   ├── idempotency/
+    │   │   └── exception/
     │   └── exception/
     └── resources/
         ├── application.properties
@@ -171,7 +148,7 @@ src/
 
 ---
 
-## Fluxo de processamento
+## Fluxo completo de processamento
 
 ```text
 Client Request
@@ -180,7 +157,7 @@ Client Request
 REST API (/transfers)
       │
       ▼
-Transaction created (PENDING)
+Transaction Created (PENDING)
       │
       ▼
 Kafka Producer
@@ -191,35 +168,64 @@ Kafka Topic
       ▼
 Kafka Consumer
       │
-      ├── Valida saldo
-      ├── Debita conta origem
-      ├── Credita conta destino
-      └── Atualiza status
+      ▼
+Check Idempotency (Redis)
+      │
+      ├── Already Processed?
+      │         │
+      │         └── Ignore Message
       │
       ▼
-Database updated
+Acquire Distributed Locks
+      │
+      ├── Lock Account Origin
+      └── Lock Account Destination
+      │
+      ▼
+Validate Balance
+      │
+      ├── SUCCESS
+      │      ├── Debit Origin
+      │      ├── Credit Destination
+      │      └── Update Transaction
+      │
+      └── FAILED
+             └── Update Transaction
+      │
+      ▼
+Save Idempotency Result
+      │
+      ▼
+Release Locks
+      │
+      ▼
+Processing Finished
 ```
 
 ---
 
 ## Roadmap
 
-- [x] Fase 1 — CRUD de contas + transferência simples
-- [x] Fase 2 — Histórico de transações
-- [x] Fase 3 — Integração com Kafka (Producer e Consumer)
-- [ ] Fase 4 — Locks distribuídos com Redis
-- [ ] Fase 5 — Idempotência usando Redis
+* [x] Fase 1 — CRUD de contas + transferência simples
+* [x] Fase 2 — Histórico de transações
+* [x] Fase 3 — Integração com Kafka (Producer e Consumer)
+* [x] Fase 4 — Locks distribuídos com Redis
+* [x] Fase 5 — Idempotência usando Redis
 
 ---
 
 ## Objetivo do projeto
 
-O PixFlow foi desenvolvido com foco em estudo de:
+O PixFlow foi desenvolvido para estudo de conceitos utilizados em sistemas financeiros modernos:
 
-- arquitetura orientada a eventos
-- mensageria com Kafka
-- processamento assíncrono
-- transações financeiras
-- consistência de dados
-- boas práticas com Spring Boot
-- integração entre serviços
+* Spring Boot
+* Apache Kafka
+* Redis
+* Event-Driven Architecture
+* Processamento assíncrono
+* Locks distribuídos
+* Idempotência
+* Consistência de dados
+* Transações financeiras
+* Integração entre serviços
+* Concorrência em sistemas distribuídos
