@@ -57,7 +57,7 @@ public class TransactionConsumer {
     }
 
     @KafkaListener(topics = "transaction-process", groupId = "transaction-consumer")
-    public void consume(TransactionEventDTO dto){
+    public void consume(TransactionEventDTO dto) throws Exception {
         log.info("transaction recieved: {} - {} - {}", dto.getToAccountId(), dto.getTransactionId(), dto.getToAccountId());
         processorService.process(dto);
     }

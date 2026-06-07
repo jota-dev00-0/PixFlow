@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -32,10 +33,18 @@ public class TransactionService {
     private TransactionProducer producer;
 
     @Transactional
-    public TransactionResponseDTO createTransfer(TransactionRequestDTO dto){
+    public TransactionResponseDTO createTransfer(TransactionRequestDTO dto, UUID transactionId){
+
+        Transaction existing = repository.findByTransactionId(transactionId);
+
+        if (existing != null){
+            return mapper.toDto(existing);
+        }
+
+
         Transaction transaction = new Transaction();
 
-        transaction.setTransactionId(UUID.randomUUID());
+        transaction.setTransactionId(transactionId);
         transaction.setFromAccountId(dto.getFromAccountId());
         transaction.setToAccountId(dto.getToAccountId());
         transaction.setAmount(dto.getAmount());

@@ -18,9 +18,11 @@ public class TransactionController {
     @Autowired
     private TransactionService service;
 
-    @PostMapping("/transfer")
-    public ResponseEntity<TransactionResponseDTO> transactionPost(@RequestBody TransactionRequestDTO dto){
-        TransactionResponseDTO responseDTO = service.createTransfer(dto);
+    @PostMapping("/transfers")
+    public ResponseEntity<TransactionResponseDTO> transfer(
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @RequestBody TransactionRequestDTO dto){
+        TransactionResponseDTO responseDTO = service.createTransfer(dto, idempotencyKey);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(responseDTO);
     }
 
@@ -29,7 +31,6 @@ public class TransactionController {
             @PathVariable("transactionId") UUID transactionId){
 
         TransactionResponseDTO responseDTO = service.returnTransaction(transactionId);
-        
         return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
     }
 
