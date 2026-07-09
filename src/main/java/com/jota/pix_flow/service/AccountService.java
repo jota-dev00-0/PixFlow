@@ -44,13 +44,13 @@ public class AccountService {
         return mapper.toListDto(repository.findAll());
     }
 
-    protected void debit(Account account, BigDecimal value) {
+    public void debit(Account account, BigDecimal value) {
         BigDecimal currentBalance = account.getBalance();
         BigDecimal newBalance = currentBalance.subtract(value);
         account.setBalance(newBalance);
     }
 
-    protected void credit(Account account, BigDecimal value){
+    public void credit(Account account, BigDecimal value){
         BigDecimal currentBalance = account.getBalance();
         BigDecimal newBalance = currentBalance.add(value);
         account.setBalance(newBalance);

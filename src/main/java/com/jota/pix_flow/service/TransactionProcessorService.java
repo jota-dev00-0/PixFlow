@@ -88,7 +88,6 @@ public class TransactionProcessorService {
             throw e;
 
         } finally {
-
             lockService.releaseLock(dto.getFromAccountId(), dto.getToAccountId());
         }
     }
