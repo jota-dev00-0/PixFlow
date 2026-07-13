@@ -7,6 +7,8 @@ public class LockKeys {
     public static final String ACCOUNT_LOCK = "lock:account";
 
     public static String transfer(Long fromAccount, Long toAccount){
-        return ACCOUNT_LOCK + ":" + fromAccount + ":" + toAccount;
+        long lower = Math.min(fromAccount, toAccount);
+        long higher = Math.max(fromAccount, toAccount);
+        return ACCOUNT_LOCK + ":" + lower + ":" + higher;
     }
 }

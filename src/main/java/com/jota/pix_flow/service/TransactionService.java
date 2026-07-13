@@ -1,5 +1,6 @@
 package com.jota.pix_flow.service;
 
+import com.jota.pix_flow.dtos.event.TransactionCreatedEvent;
 import com.jota.pix_flow.dtos.event.TransactionEventDTO;
 import com.jota.pix_flow.dtos.request.TransactionRequestDTO;
 import com.jota.pix_flow.dtos.response.TransactionResponseDTO;
@@ -13,6 +14,7 @@ import com.jota.pix_flow.repository.AccountRepository;
 import com.jota.pix_flow.repository.TransactionRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -30,7 +32,7 @@ public class TransactionService {
     private TransactionMapper mapper;
 
     @Autowired
-    private TransactionProducer producer;
+    private ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public TransactionResponseDTO createTransfer(TransactionRequestDTO dto, UUID transactionId){
@@ -50,14 +52,14 @@ public class TransactionService {
         transaction.setAmount(dto.getAmount());
         transaction.setStatus(TransactionStatus.PENDING);
 
+        repository.save(transaction);
+
         TransactionEventDTO eventDTO = new TransactionEventDTO(transaction.getTransactionId(),
                 transaction.getFromAccountId(),
                 transaction.getToAccountId(),
                 transaction.getAmount());
 
-        repository.save(transaction);
-        producer.send(eventDTO);
-
+        eventPublisher.publishEvent(new TransactionCreatedEvent(eventDTO));
 
         return mapper.toDto(transaction);
     }
